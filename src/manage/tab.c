@@ -7,6 +7,7 @@
 #include "mango/layout/layout.h"
 #include "mango/manage/client.h"
 #include "mango/manage/monitor.h"
+#include "mango/workspace_overview/workspace_overview.h"
 #include <stddef.h>
 #include <stdlib.h>
 #include <wlr/types/wlr_scene.h>
@@ -177,8 +178,14 @@ static void tab_node_remove(struct TagTabState *state,
 		state->tail = node->prev;
 	if (state->count > 0)
 		state->count--;
-	if (node->client && state->focus_id == node->client->id)
-		state->focus_id = 0;
+	if (node->client && state->focus_id == node->client->id) {
+		Client *fallback = NULL;
+		if (node->prev)
+			fallback = node->prev->client;
+		else if (node->next)
+			fallback = node->next->client;
+		state->focus_id = fallback ? fallback->id : 0;
+	}
 
 	struct TagTabNode **link = &state->all_first;
 	while (*link && *link != node)
@@ -193,7 +200,8 @@ static void clear_tab_projection(Monitor *m) {
 	wl_list_for_each(c, &server.clients, link) {
 		if (c->mon != m)
 			continue;
-		if (m->is_ws_overview && c->wsov_hidden)
+		if (m->is_ws_overview && c->wsov_hidden &&
+			!workspace_overview_is_capturing_layout_on(m))
 			continue;
 		bool was_hidden = c->is_tab_hidden;
 		c->tab_prev = NULL;
@@ -259,8 +267,7 @@ static Client *get_tab_state_focus(const Monitor *m,
 
 bool tab_client_hidden_on_tag(const Monitor *m, uint32_t tag, const Client *c) {
 	if (!m || !m->pertag || tag == 0 || tag >= PERTAG_SLOTS || !c ||
-		c->mon != m ||
-		!tab_layout_enabled_for_tag(m, tag))
+		c->mon != m || !tab_layout_enabled_for_tag(m, tag))
 		return false;
 
 	struct TagTabState *state = m->pertag->tab_state[tag];
@@ -467,7 +474,7 @@ void tab_focus_member(Client *c) {
 	if (!tab_is_member(c) || !c->mon)
 		return;
 
-	client_focus(c, 1);
+	client_focus(c, 1, false);
 	arrange(c->mon, false, false);
 }
 

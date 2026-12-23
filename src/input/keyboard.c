@@ -7,6 +7,7 @@
 #include "mango/ext-protocol/text-input.h"
 #include "mango/input/device.h"
 #include "mango/input/pointer.h"
+#include "mango/input/seat.h"
 #include "mango/ipc/ipc.h"
 #include "mango/manage/client.h"
 #include "mango/manage/misc.h"
@@ -249,10 +250,10 @@ bool keyboard_process_global_keypress(struct wlr_surface *last_surface,
 						(r->id && regex_match(r->id, appid) && r->title &&
 						 regex_match(r->title, title))) {
 						reset = true;
-						wlr_seat_keyboard_enter(server.seat, client_surface(c),
-												keycodes, 0,
-												&keyboard->modifiers);
-						wlr_seat_keyboard_send_key(
+						mango_seat_keyboard_enter(server.seat,
+												  client_surface(c), keycodes,
+												  0, &keyboard->modifiers);
+						mango_seat_keyboard_send_key(
 							server.seat, event->time_msec, event->keycode,
 							event->state);
 						goto done;
@@ -264,8 +265,8 @@ bool keyboard_process_global_keypress(struct wlr_surface *last_surface,
 
 done:
 	if (reset)
-		wlr_seat_keyboard_enter(server.seat, last_surface, keycodes, 0,
-								&keyboard->modifiers);
+		mango_seat_keyboard_enter(server.seat, last_surface, keycodes, 0,
+								  &keyboard->modifiers);
 	return reset;
 }
 
@@ -725,7 +726,8 @@ void handle_keyboard_key(struct wl_listener *listener, void *data) {
 
 	int32_t handled = 0;
 	uint32_t mods = wlr_keyboard_get_modifiers(group->keyboard);
-	bool wsov_active = !server.session_locked && workspace_overview_is_active();
+	bool wsov_active = !server.session_locked &&
+					   workspace_overview_is_active_on(server.selected_monitor);
 	bool wsov_intercepts_keyboard = wsov_active && !server.exclusive_focus;
 
 	wlr_idle_notifier_v1_notify_activity(server.idle_notifier, server.seat);
@@ -831,7 +833,7 @@ void handle_keyboard_key(struct wl_listener *listener, void *data) {
 
 		Client *target = keyboard_find_jump_client(m, keycode);
 		if (target != NULL) {
-			client_focus(target, 1);
+			client_focus(target, 1, false);
 			toggle_overview(&(Arg){.tc = target});
 			return;
 		}
@@ -847,7 +849,7 @@ void handle_keyboard_key(struct wl_listener *listener, void *data) {
 #endif
 		;
 	/* passed keys don't get repeated */
-	if (!workspace_overview_is_active() && pass && syms)
+	if (!wsov_active && pass && syms)
 		hit_global = keyboard_process_global_keypress(
 			last_surface, group->keyboard, event, mods, syms[0], keycode);
 
@@ -866,8 +868,8 @@ void handle_keyboard_key(struct wl_listener *listener, void *data) {
 			group->prev_seat_keyboard = active;
 		wlr_seat_set_keyboard(server.seat, group->keyboard);
 		/* Pass unhandled keycodes along to the client. */
-		wlr_seat_keyboard_notify_key(server.seat, event->time_msec,
-									 event->keycode, event->state);
+		mango_seat_keyboard_notify_key(server.seat, event->time_msec,
+									   event->keycode, event->state);
 	}
 }
 
@@ -895,8 +897,8 @@ void handle_keyboard_modifiers(struct wl_listener *listener, void *data) {
 			group->prev_seat_keyboard = active;
 		wlr_seat_set_keyboard(server.seat, group->keyboard);
 		/* Send modifiers to the client. */
-		wlr_seat_keyboard_notify_modifiers(server.seat,
-										   &group->keyboard->modifiers);
+		mango_seat_keyboard_notify_modifiers(server.seat,
+											 &group->keyboard->modifiers);
 	}
 
 	xkb_layout_index_t current = xkb_state_serialize_layout(
@@ -970,12 +972,13 @@ void reset_keyboard_layout(void) {
 
 	wlr_keyboard_set_keymap(keyboard, new_keymap);
 
-	wlr_keyboard_notify_modifiers(keyboard, depressed, latched, locked_mods, current);
+	wlr_keyboard_notify_modifiers(keyboard, depressed, latched, locked_mods,
+								  current);
 	keyboard->modifiers.group = current; // Keep the same layout index
 
 	// Update seat
 	wlr_seat_set_keyboard(server.seat, keyboard);
-	wlr_seat_keyboard_notify_modifiers(server.seat, &keyboard->modifiers);
+	mango_seat_keyboard_notify_modifiers(server.seat, &keyboard->modifiers);
 
 	InputDevice *id;
 	wl_list_for_each(id, &server.input_devices, link) {
@@ -988,7 +991,8 @@ void reset_keyboard_layout(void) {
 		struct wlr_keyboard *tkb = (struct wlr_keyboard *)id->device_data;
 
 		wlr_keyboard_set_keymap(tkb, keyboard->keymap);
-		wlr_keyboard_notify_modifiers(tkb, depressed, latched, locked_mods, current);
+		wlr_keyboard_notify_modifiers(tkb, depressed, latched, locked_mods,
+									  current);
 		tkb->modifiers.group = current;
 	}
 

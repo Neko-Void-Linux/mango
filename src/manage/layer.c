@@ -47,7 +47,7 @@ void layer_focus(LayerSurface *l) {
 	if (server.session_locked)
 		return;
 
-	client_focus(NULL, 0);
+	client_focus(NULL, 0, false);
 	mango_im_relay_set_focus(server.input_method_relay,
 							 l->layer_surface->surface);
 	client_notify_enter(l->layer_surface->surface,
@@ -107,7 +107,7 @@ void reset_exclusive_layers_focus(Monitor *m) {
 	}
 
 	if (neet_change_focus_to_client) {
-		client_focus(client_focus_top(server.selected_monitor), 1);
+		client_focus(client_focus_top(server.selected_monitor), 1, false);
 	}
 }
 
@@ -212,6 +212,7 @@ void handle_layer_surface_map(struct wl_listener *listener, void *data) {
 
 	// Initializes the geometry position.
 	get_layer_target_geometry(l, &l->geom);
+	l->animation.current = l->geom;
 
 	l->no_animation = 0;
 	l->dirty = false;
@@ -240,6 +241,8 @@ void handle_layer_surface_map(struct wl_listener *listener, void *data) {
 	// Initializes the shield.
 	l->shield =
 		wlr_scene_rect_create(l->scene, 0, 0, (float[4]){0, 0, 0, 0xff});
+	/* Keep the shield input-active so node_at_point() resolves it to this
+	 * layer surface. */
 	wlr_scene_node_lower_to_bottom(&l->shield->node);
 	wlr_scene_node_set_enabled(&l->shield->node, false);
 
@@ -460,7 +463,7 @@ void handle_popup_destroy(struct wl_listener *listener, void *data) {
 		popup->commit.notify = NULL;
 	}
 	if (server.selected_monitor && server.selected_monitor->sel)
-		client_focus(server.selected_monitor->sel, 1);
+		client_focus(server.selected_monitor->sel, 1, false);
 	free(popup);
 }
 
@@ -610,7 +613,9 @@ void handle_layer_surface_unmap(struct wl_listener *listener, void *data) {
 
 	pointer_process_motion(0, NULL, 0, 0, 0, 0);
 	layer_flush_blur_background(l);
-	wlr_scene_node_destroy(&l->shadow->node);
-	l->shadow = NULL;
+	if (l->shadow) {
+		wlr_scene_node_destroy(&l->shadow->node);
+		l->shadow = NULL;
+	}
 	l->being_unmapped = false;
 }

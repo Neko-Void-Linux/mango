@@ -289,6 +289,10 @@ void wsov_place_buffer_clipped(struct wlr_scene_buffer *node,
 						   wlr_output_transform_invert(node->transform),
 						   oriented_w, oriented_h);
 	}
+	if (!client_buffer_clamp_source_box(node, &src)) {
+		wlr_scene_node_set_enabled(&node->node, false);
+		return;
+	}
 
 	wlr_scene_node_set_enabled(&node->node, true);
 	wlr_scene_node_set_position(&node->node, visible.x, visible.y);
@@ -465,8 +469,10 @@ void wsov_apply_camera(double progress) {
 		int frame_w = MANGO_MAX(1, (int)lround(width));
 		int frame_h = MANGO_MAX(1, (int)lround(height));
 		int border_w =
-			MANGO_MAX(1, (int)lround(wsov_border_width() *
-									 fmin(view.scale_x, view.scale_y)));
+			wsov_border_width() > 0
+				? MANGO_MAX(1, (int)lround(wsov_border_width() *
+										   fmin(view.scale_x, view.scale_y)))
+				: 0;
 		int frame_x = (int)lround(x);
 		int frame_y = (int)lround(y);
 		wsov_place_rect_clipped(cell->border[0], frame_x, frame_y, frame_w,
@@ -493,6 +499,19 @@ void wsov_apply_camera(double progress) {
 				preview->node, &preview->src_box, px, py,
 				MANGO_MAX(1, (int)lround(preview->width * local_scale_x)),
 				MANGO_MAX(1, (int)lround(preview->height * local_scale_y)));
+			if (server.active_capture_count > 0 &&
+				preview->layer->shield_when_capture) {
+				int preview_w =
+					MANGO_MAX(1, (int)lround(preview->width * local_scale_x));
+				int preview_h =
+					MANGO_MAX(1, (int)lround(preview->height * local_scale_y));
+				wsov_place_rect_clipped(preview->shield, px, py, preview_w,
+										preview_h, true);
+				wlr_scene_node_raise_to_top(&preview->shield->node);
+			} else if (preview->shield->node.enabled) {
+				wlr_scene_node_lower_to_bottom(&preview->shield->node);
+				wlr_scene_node_set_enabled(&preview->shield->node, false);
+			}
 		}
 	}
 	wsov_layout_live_projection();

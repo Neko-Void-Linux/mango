@@ -22,7 +22,7 @@ previews.
 
 The keybindings below are examples; replace the shortcuts with ones that are
 free in your configuration. For the complete dispatcher reference, see
-[Keybindings](/docs/bindings/keys).
+[Keybindings](/wm/bindings/keys).
 
 ## Overview
 
@@ -50,13 +50,8 @@ bind=SUPER+ALT+Escape,leaveoverview,
 | `enteroverview` | - | Enter the standard overview. |
 | `leaveoverview` | - | Leave the overview. |
 
-The default configuration also provides four-finger swipe gestures for entering
-and leaving the overview:
-
-```ini
-gesturebind=none,up,4,enteroverview
-gesturebind=none,down,4,leaveoverview
-```
+The default configuration binds four-finger swipe gestures to the workspace
+overview instead of the standard overview.
 
 ### Configuration
 
@@ -64,6 +59,8 @@ gesturebind=none,down,4,leaveoverview
 | :--- | :--- | :--- | :--- |
 | `overview_gap_inner` | integer | `5` | Gap between cards. Range: 0–1000. |
 | `overview_gap_outer` | integer | `30` | Gap between the card grid and the monitor edges. Range: 0–1000. |
+| `animation_duration_overview` | integer | `300` | Enter and exit animation duration in milliseconds. Range: 0–50000. |
+| `animation_curve_overview` | string | Same as `animation_curve_tag` | Enter and exit animation curve. Accepts a named easing or cubic-bezier value. |
 | `enable_hotarea` | integer | `0` | Enter the standard overview when the pointer enters the configured corner (`0`: disabled, `1`: enabled). |
 | `hotarea_size` | integer | `10` | Width and height of the hot-area trigger in pixels. Range: 1–1000. |
 | `hotarea_corner` | integer | `2` | Trigger corner: `0` top-left, `1` top-right, `2` bottom-left, `3` bottom-right. |
@@ -72,6 +69,8 @@ gesturebind=none,down,4,leaveoverview
 ```ini
 overview_gap_inner=5
 overview_gap_outer=30
+animation_duration_overview=300
+animation_curve_overview=0.46,1.0,0.29,0.99
 
 enable_hotarea=1
 hotarea_size=10
@@ -92,6 +91,9 @@ Jump mode has no shipped default binding.
 ```ini
 # Toggle the overview and its jump hints
 bind=SUPER+ALT,Tab,togglejump,
+
+# Jump only among windows on the current tagset
+bind=SUPER+ALT+SHIFT,Tab,togglejump,1
 ```
 
 | Interaction | Description |
@@ -101,7 +103,7 @@ bind=SUPER+ALT,Tab,togglejump,
 
 | Command | Parameter | Description |
 | :--- | :--- | :--- |
-| `togglejump` | - | Enter the overview in jump mode; if an overview is already open, close it. |
+| `togglejump` | `[1]` | Enter the overview in jump mode; if an overview is already open, close it. Use `1` to include only windows on the current tagset. |
 
 ### Configuration
 
@@ -116,7 +118,7 @@ jump_labels=HJKLASDFGQWERTYUIOPZXCVBNM
 
 Hint colors, border, padding, corner radius, and font use the
 `jump_label_decorate_*` settings. See
-[Overview Jump Mode](/docs/visuals/theming#overview-jump-mode) for the complete
+[Overview Jump Mode](/wm/visuals/theming#overview-jump-mode) for the complete
 list.
 
 ## Workspace Overview
@@ -137,7 +139,7 @@ possible. Scrolling and workspace-selection movement use
 workspace layout changes; there is no separate layout animation.
 
 Wheel scrolling uses the
-[workspace overview scroll deceleration options](/docs/configuration/input#workspace-overview-scroll-deceleration).
+[workspace overview scroll deceleration options](/wm/configuration/input#workspace-overview-scroll-deceleration).
 
 Each tag preview mirrors its workspace, including the background wallpaper and
 layer-shell surfaces on the `background` and `bottom` layers, such as status
@@ -165,6 +167,22 @@ bind=SUPER+ALT,Escape,leaveworkspaceoverview,
 | `enterworkspaceoverview` | Enter the workspace overview with `all`, `occupied`, `scroll_all`, or `scroll_occupied`. |
 | `leaveworkspaceoverview` | Leave the workspace overview without selecting a workspace. |
 
+The default configuration binds four-finger up and down swipes to these
+commands:
+
+```ini
+gesturebind=none,up,4,enterworkspaceoverview
+gesturebind=none,down,4,leaveworkspaceoverview
+```
+
+Two-finger pinch:
+
+```ini
+gesture_live=1
+gesturebind=none,inward,2,enterworkspaceoverview,all
+gesturebind=none,outward,2,leaveworkspaceoverview
+```
+
 `toggleworkspaceoverview` and `enterworkspaceoverview` can reverse an in-progress
 exit directly from its current zoom position. Toggling during the enter
 animation similarly reverses back toward the selected workspace.
@@ -179,6 +197,10 @@ Pointer interaction:
 | Drag a window to another workspace | Move its tag membership to the drop workspace. |
 | Right click a window preview | Close the window. |
 | Mouse wheel or horizontal scroll | Move to the previous or next workspace and center it in the scrolling strip. |
+
+The drag source and drop destination may be on different outputs. A drop on a
+workspace overview uses the workspace drop rules above; a drop on a normal
+output uses the regular window drag-and-drop rules.
 
 When a dragged window is over a tiled target, the preview shows the same
 mouse-position-based insert zone used by ordinary drag-to-tile. Dropping uses
@@ -304,7 +326,7 @@ title_message_bar_gap=20
 
 The title message bar shows the window title on the first line and its app id
 on the second. Its decoration is shared with the switcher; see
-[Title Message Bar](/docs/visuals/theming#title-message-bar).
+[Title Message Bar](/wm/visuals/theming#title-message-bar).
 
 ## Switcher
 

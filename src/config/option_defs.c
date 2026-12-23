@@ -173,6 +173,8 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		config->animation_duration_open = atoi(value);
 	} else if (strcmp(key, "animation_duration_tag") == 0) {
 		config->animation_duration_tag = atoi(value);
+	} else if (strcmp(key, "animation_duration_overview") == 0) {
+		config->animation_duration_overview = atoi(value);
 	} else if (strcmp(key, "animation_duration_close") == 0) {
 		config->animation_duration_close = atoi(value);
 	} else if (strcmp(key, "animation_duration_focus") == 0) {
@@ -207,6 +209,15 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 			mango_error(false, WLR_ERROR,
 						"Failed to parse "
 						"animation_curve_tag: \033[1m\033[31m%s\033[0m\n",
+						value);
+			return false;
+		}
+	} else if (strcmp(key, "animation_curve_overview") == 0) {
+		if (!parse_animation_curve_value(&config->animation_curve_overview,
+										 value)) {
+			mango_error(false, WLR_ERROR,
+						"Failed to parse "
+						"animation_curve_overview: \033[1m\033[31m%s\033[0m\n",
 						value);
 			return false;
 		}
@@ -386,8 +397,6 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		config->float_full_to_top = atoi(value);
 	} else if (strcmp(key, "drag_tile_to_tile") == 0) {
 		config->drag_tile_to_tile = atoi(value);
-	} else if (strcmp(key, "drag_tile_small") == 0) {
-		config->drag_tile_small = atoi(value);
 	} else if (strcmp(key, "swipe_min_threshold") == 0) {
 		config->swipe_min_threshold = atoi(value);
 	} else if (strcmp(key, "gesture_live") == 0) {
@@ -667,6 +676,8 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		config->sloppyfocus = atoi(value);
 	} else if (strcmp(key, "warp_cursor") == 0) {
 		config->warpcursor = atoi(value);
+	} else if (strcmp(key, "cursor_open_warp") == 0) {
+		config->cursor_open_warp = atoi(value);
 	} else if (strcmp(key, "drag_corner") == 0) {
 		config->drag_corner = atoi(value);
 	} else if (strcmp(key, "drag_warp_cursor") == 0) {
@@ -1580,6 +1591,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		rule->isfloating = -1;
 		rule->stayfocused = -1;
 		rule->isfullscreen = -1;
+		rule->ismaximizescreen = -1;
 		rule->isfakefullscreen = -1;
 		rule->no_border = -1;
 		rule->no_shadow = -1;
@@ -1744,6 +1756,8 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 					rule->scroller_proportion = atof(val);
 				} else if (strcmp(key, "is_fullscreen") == 0) {
 					rule->isfullscreen = atoi(val);
+				} else if (strcmp(key, "is_maximized") == 0) {
+					rule->ismaximizescreen = atoi(val);
 				} else if (strcmp(key, "is_fake_fullscreen") == 0) {
 					rule->isfakefullscreen = atoi(val);
 				} else if (strcmp(key, "global_key_binding") == 0) {
@@ -2463,8 +2477,15 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		trim_whitespace(arg_value5);
 
 		binding->mod = parse_mod(mod_str);
-		binding->motion = parse_direction(motion_str);
+		binding->motion = parse_gesture_direction(motion_str);
 		binding->fingers_count = atoi(fingers_count_str);
+		if (binding->motion == UNDIR) {
+			mango_error(false, WLR_ERROR,
+						"Invalid gesturebind direction: "
+						"\033[1m\033[31m%s\033[0m\n",
+						motion_str);
+			return false;
+		}
 		binding->arg.i = 0;
 		binding->arg.i2 = 0;
 		binding->arg.f = 0.0f;
@@ -2544,6 +2565,7 @@ void set_value_default() {
 	config.animation_duration_move = 500;
 	config.animation_duration_open = 400;
 	config.animation_duration_tag = 300;
+	config.animation_duration_overview = 300;
 	config.animation_duration_close = 300;
 	config.animation_duration_focus = 0;
 	config.animation_duration_wsov_open = 260;
@@ -2627,7 +2649,6 @@ void set_value_default() {
 	config.monocle_no_radius = 0;
 	config.snap_distance = 30;
 	config.drag_tile_to_tile = 1;
-	config.drag_tile_small = 1;
 	config.enable_floating_snap = 0;
 	config.float_full_to_top = 0;
 	config.swipe_min_threshold = 1;
@@ -2672,6 +2693,7 @@ void set_value_default() {
 	config.axis_bind_apply_timeout = 100;
 
 	config.warpcursor = 1;
+	config.cursor_open_warp = 0;
 	config.drag_corner = 3;
 	config.drag_warp_cursor = 1;
 	config.enable_border_resize = 1;
@@ -2747,6 +2769,7 @@ void set_value_default() {
 	set_bezier_curve(&config.animation_curve_move, 0.46, 1.0, 0.29, 0.99);
 	set_bezier_curve(&config.animation_curve_open, 0.46, 1.0, 0.29, 0.99);
 	set_bezier_curve(&config.animation_curve_tag, 0.46, 1.0, 0.29, 0.99);
+	config.animation_curve_overview = config.animation_curve_tag;
 	set_bezier_curve(&config.animation_curve_close, 0.46, 1.0, 0.29, 0.99);
 	set_bezier_curve(&config.animation_curve_focus, 0.46, 1.0, 0.29, 0.99);
 	set_bezier_curve(&config.animation_curve_opafadein, 0.46, 1.0, 0.29, 0.99);
@@ -2897,6 +2920,8 @@ void override_config(void) {
 		CLAMP_INT(config.animation_duration_open, 0, 50000);
 	config.animation_duration_tag =
 		CLAMP_INT(config.animation_duration_tag, 0, 50000);
+	config.animation_duration_overview =
+		CLAMP_INT(config.animation_duration_overview, 0, 50000);
 	config.animation_duration_close =
 		CLAMP_INT(config.animation_duration_close, 0, 50000);
 	config.animation_duration_focus =
@@ -2977,7 +3002,6 @@ void override_config(void) {
 		CLAMP_INT(config.xwayland_ignore_scale, 0, 1);
 	config.syncobj_enable = CLAMP_INT(config.syncobj_enable, 0, 1);
 	config.drag_tile_to_tile = CLAMP_INT(config.drag_tile_to_tile, 0, 1);
-	config.drag_tile_small = CLAMP_INT(config.drag_tile_small, 0, 1);
 	config.allow_tearing = CLAMP_INT(config.allow_tearing, 0, 2);
 	config.hdr_depth = CLAMP_INT(config.hdr_depth, 0, 2);
 	config.allow_shortcuts_inhibit =
@@ -2993,6 +3017,7 @@ void override_config(void) {
 		CLAMP_INT(config.idleinhibit_when_fullscreen, 0, 1);
 	config.sloppyfocus = CLAMP_INT(config.sloppyfocus, 0, 1);
 	config.warpcursor = CLAMP_INT(config.warpcursor, 0, 1);
+	config.cursor_open_warp = CLAMP_INT(config.cursor_open_warp, 0, 1);
 	config.drag_corner = CLAMP_INT(config.drag_corner, 0, 4);
 	config.drag_warp_cursor = CLAMP_INT(config.drag_warp_cursor, 0, 1);
 	config.enable_border_resize = CLAMP_INT(config.enable_border_resize, 0, 1);
